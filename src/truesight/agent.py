@@ -41,7 +41,9 @@ from truesight.trigger import SentryIssue, prefetch, sentry_connector
 
 pydantic_ai.BANNER_ENABLED = False
 
-DEFAULT_MAX_STEPS = 8
+DEFAULT_MAX_STEPS = 20
+TOOL_CALLS_PER_STEP = 4
+MAX_TOTAL_TOKENS = 2_000_000
 DEFAULT_MODEL_SETTINGS = ModelSettings(
     timeout=DEFAULT_TIMEOUT_SECONDS, max_retries=DEFAULT_MAX_RETRIES
 )
@@ -105,7 +107,7 @@ async def investigate_async(
                 result = await agent.run(
                     None if history else str(alert),
                     message_history=history or None,
-                    usage_limits=UsageLimits(request_limit=max_steps),
+                    usage_limits=_usage_limits(max_steps),
                 )
             except UsageLimitExceeded:
                 result = await _final_turn(model, settings, messages, text, max_steps, trace)
@@ -114,6 +116,14 @@ async def investigate_async(
                 raise
     _write_trace(trace, result.all_messages())
     return result.output
+
+
+def _usage_limits(max_steps: int) -> UsageLimits:
+    return UsageLimits(
+        request_limit=max_steps,
+        tool_calls_limit=max_steps * TOOL_CALLS_PER_STEP,
+        total_tokens_limit=MAX_TOTAL_TOKENS,
+    )
 
 
 def model_from_env(settings: LLMSettings | None = None) -> Model:

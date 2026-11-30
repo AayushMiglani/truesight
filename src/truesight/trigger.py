@@ -7,7 +7,7 @@ from pydantic_ai import ModelMessage, ModelRequest, ModelResponse, ToolCallPart,
 from pydantic_ai.exceptions import ModelRetry, ToolFailed
 
 from truesight.settings import ConfigError
-from truesight.tools import Connected, ConnectorError
+from truesight.tools import Connected, ConnectorError, truncate
 
 SENTRY = "sentry"
 DETAILS_TOOL = "get_issue_details"
@@ -103,7 +103,7 @@ def _prefetch_calls(issue: SentryIssue, allowed: Sequence[str]) -> list[tuple[st
 async def _call(sentry: Connected, index: int, name: str, args: dict[str, Any]) -> ToolReturnPart:
     outcome: Literal["success", "failed"] = "success"
     try:
-        content = await sentry.server.direct_call_tool(name, args)
+        content = truncate(await sentry.server.direct_call_tool(name, args))
     except (ToolFailed, ModelRetry) as exc:
         content = str(exc)
         outcome = "failed"

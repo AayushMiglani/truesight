@@ -93,7 +93,9 @@ uv run --env-file .env python -m truesight --context-file services.txt "disk ful
 
 `--trace PATH` writes the run's full message history (tool calls, results, reasoning) as JSON.
 
-The agent has 8 model requests. It finishes by calling its built-in `submit_answer` tool; the
+The agent has 20 model requests, up to 4 tool calls per request on average (80 in total) and
+2,000,000 tokens. Each tool result is cut to its first 30,000 characters, with a note asking the
+model to narrow the query. It finishes by calling its built-in `submit_answer` tool; the
 answer is checked against its schema, an `established` answer must rule something out, and
 every `evidence` and `ruled_out` entry must name a tool that ran. A failing answer is sent back
 to the model to fix. When the budget runs out, the model gets one last request offering only

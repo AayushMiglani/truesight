@@ -1,15 +1,19 @@
+import json
 import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from fastmcp.client.transports import StdioTransport
-from pydantic_ai import AbstractToolset, FunctionToolset
-from pydantic_ai.mcp import MCPToolset
+from pydantic_ai import AbstractToolset, FunctionToolset, RunContext
+from pydantic_ai.mcp import CallToolFunc, MCPToolset, ToolResult
 
 from truesight.connectors import Connector
 
 logger = logging.getLogger(__name__)
+
+MAX_RESULT_CHARS = 30_000
 
 Toolsets = list[AbstractToolset[None]]
 
@@ -43,7 +47,10 @@ def connect(connector: Connector) -> Connected:
 def url_toolsets(mcp_urls: Sequence[str]) -> Toolsets:
     if not mcp_urls:
         return [echo_toolset]
-    servers = [MCPToolset(url, tool_error_behavior="failed") for url in mcp_urls]
+    servers = [
+        MCPToolset(url, tool_error_behavior="failed", process_tool_call=cap_result)
+        for url in mcp_urls
+    ]
     if len(servers) == 1:
         return list(servers)
     return [server.prefixed(f"mcp{i}") for i, server in enumerate(servers, start=1)]
@@ -88,10 +95,34 @@ def _server(connector: Connector) -> MCPToolset[None]:
         transport = StdioTransport(
             connector.command, list(connector.args), env=dict(connector.env) or None
         )
-        return MCPToolset(transport, id=connector.name, tool_error_behavior="failed")
+        return MCPToolset(
+            transport, id=connector.name, tool_error_behavior="failed", process_tool_call=cap_result
+        )
     return MCPToolset(
         str(connector.url),
         id=connector.name,
         tool_error_behavior="failed",
+        process_tool_call=cap_result,
         headers=dict(connector.headers) or None,
+    )
+
+
+async def cap_result(
+    _ctx: RunContext[Any], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+) -> ToolResult:
+    return truncate(await call_tool(name, args))
+
+
+def truncate(result: ToolResult) -> ToolResult:
+    if isinstance(result, str):
+        text = result
+    elif isinstance(result, dict | list):
+        text = json.dumps(result, ensure_ascii=False, default=str)
+    else:
+        return result
+    if len(text) <= MAX_RESULT_CHARS:
+        return result
+    return (
+        f"{text[:MAX_RESULT_CHARS]}\n[truncated: the result has {len(text)} characters; "
+        f"this is the first {MAX_RESULT_CHARS}. Narrow the query to see the rest.]"
     )
