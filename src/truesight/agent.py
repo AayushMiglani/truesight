@@ -37,6 +37,7 @@ from truesight.prompts import (
 )
 from truesight.settings import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT_SECONDS, LLMSettings, load
 from truesight.tools import Connected, Toolsets, connect, open_connectors, url_toolsets
+from truesight.trigger import SentryIssue, prefetch, sentry_connector
 
 pydantic_ai.BANNER_ENABLED = False
 
@@ -50,8 +51,11 @@ class MaxStepsExceeded(Exception):
     pass
 
 
+Trigger = str | SentryIssue
+
+
 def investigate(
-    alert: str,
+    alert: Trigger,
     model: Model | None = None,
     mcp_urls: Sequence[str] = (),
     connectors: Sequence[Connector] = (),
@@ -75,7 +79,7 @@ def investigate(
 
 
 async def investigate_async(
-    alert: str,
+    alert: Trigger,
     *,
     model: Model | None = None,
     mcp_urls: Sequence[str] = (),
@@ -90,13 +94,19 @@ async def investigate_async(
     model = model or model_from_env()
     settings = _model_settings(model)
     connected = [connect(c) for c in connectors]
+    sentry = sentry_connector(connected) if isinstance(alert, SentryIssue) else None
     toolsets = [c.toolset for c in connected] if connected else url_toolsets(mcp_urls)
     text = instructions(prompt or SYSTEM_PROMPT, context, _connectors_text(connected))
     agent = _agent(model, settings, toolsets, text, max_steps, final=False)
     async with open_connectors(connected), agent:
+        history = await prefetch(alert, sentry) if isinstance(alert, SentryIssue) and sentry else []
         with capture_run_messages() as messages:
             try:
-                result = await agent.run(alert, usage_limits=UsageLimits(request_limit=max_steps))
+                result = await agent.run(
+                    None if history else str(alert),
+                    message_history=history or None,
+                    usage_limits=UsageLimits(request_limit=max_steps),
+                )
             except UsageLimitExceeded:
                 result = await _final_turn(model, settings, messages, text, max_steps, trace)
             except Exception:

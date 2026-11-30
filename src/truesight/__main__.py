@@ -7,17 +7,18 @@ from urllib.parse import urlparse
 
 from pydantic_ai import AgentRunError
 
-from truesight.agent import MaxStepsExceeded, investigate
+from truesight.agent import MaxStepsExceeded, Trigger, investigate
 from truesight.connectors import load_connectors
 from truesight.settings import ConfigError
 from truesight.telemetry import configure_sentry
 from truesight.tools import ConnectorError
+from truesight.trigger import parse_sentry_issue
 
 MAX_ALERT_CHARS = 4_000
 MAX_CONTEXT_CHARS = 100_000
 USAGE = (
     "python -m truesight [--connectors PATH | --mcp-url URL...] [--context-file PATH] "
-    "[--trace PATH] ALERT"
+    "[--trace PATH] (ALERT | --sentry-issue REF [--sentry-org SLUG])"
 )
 
 
@@ -36,16 +37,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(None if argv is None else argv[1:])
     alert = " ".join(args.alert).strip()
-    if not alert:
+    if not alert and args.sentry_issue is None:
         parser.print_usage()
         return Exit.ESTABLISHED
     try:
-        _check_alert(alert)
+        trigger = _trigger(alert, args.sentry_issue, args.sentry_org)
         context = _read_context(args.context_file)
         connectors = load_connectors(args.connectors) if args.connectors else ()
         configure_sentry()
         answer = investigate(
-            alert,
+            trigger,
             mcp_urls=args.mcp_url,
             connectors=connectors,
             context=context,
@@ -68,6 +69,8 @@ def _parser() -> argparse.ArgumentParser:
     servers.add_argument("--mcp-url", metavar="URL", action="append", default=[], type=_mcp_url)
     parser.add_argument("--context-file", metavar="PATH", type=Path)
     parser.add_argument("--trace", metavar="PATH", type=Path)
+    parser.add_argument("--sentry-issue", metavar="REF")
+    parser.add_argument("--sentry-org", metavar="SLUG")
     parser.add_argument("alert", nargs="*")
     return parser
 
@@ -77,6 +80,17 @@ def _mcp_url(value: str) -> str:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise argparse.ArgumentTypeError(f"not an http(s) URL: {value!r}")
     return value
+
+
+def _trigger(alert: str, sentry_issue: str | None, sentry_org: str | None) -> Trigger:
+    if sentry_issue is None:
+        if sentry_org is not None:
+            raise InputError("--sentry-org applies only with --sentry-issue")
+        _check_alert(alert)
+        return alert
+    if alert:
+        raise InputError("give an ALERT or --sentry-issue, not both")
+    return parse_sentry_issue(sentry_issue, sentry_org)
 
 
 def _check_alert(alert: str) -> None:

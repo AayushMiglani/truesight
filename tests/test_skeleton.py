@@ -15,5 +15,5 @@ def test_package_imports_and_module_exits_zero():
     assert completed.returncode == 0
     assert (
         completed.stdout == "usage: python -m truesight [--connectors PATH | --mcp-url URL...] "
-        "[--context-file PATH] [--trace PATH] ALERT\n"
+        "[--context-file PATH] [--trace PATH] (ALERT | --sentry-issue REF [--sentry-org SLUG])\n"
     )

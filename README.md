@@ -63,6 +63,18 @@ the file; an unset variable exits with code 2. A server that cannot start exits 
 names the connector. Allowed tools the server does not offer are logged as a warning (tool names
 change between server versions); if a server offers none of them, the run fails.
 
+To investigate a Sentry issue, pass `--sentry-issue` with its short ID (`PROJ-12A`), numeric ID or
+URL instead of an alert; add `--sentry-org SLUG` when the token can see more than one organization.
+This needs a connector named `sentry` that allows `get_issue_details`. Before the model's first
+request, truesight fetches the issue and its latest event, plus breadcrumbs and the `release` and
+`environment` tag breakdowns when `get_issue_breadcrumbs` and `get_issue_tag_values` are allowed.
+These are passed to the model as tool calls it already made, so it can cite them as evidence and
+they cost no model requests. If the issue cannot be fetched, the run exits with code 1.
+
+```bash
+uv run --env-file .env python -m truesight --connectors connectors.toml --sentry-issue PROJ-12A
+```
+
 The `tools` list is one of three read-only layers. Also start each server in its read-only mode
 (`--skills=inspect,docs` for Sentry, the `/readonly` GitHub endpoint, `--read-only` for
 Kubernetes, `--disable-write` for Grafana) and give it a read-only credential (Sentry token
