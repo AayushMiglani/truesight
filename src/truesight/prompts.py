@@ -59,9 +59,16 @@ SUBMIT_ALONE = (
     "Read their results, then call submit_answer alone."
 )
 CONTEXT_HEADER = "Additional context from the operator:"
+CONNECTORS_HEADER = """\
+# Connected systems
+Each tool name starts with the system it reads from. Choose the system that can show what you
+need next:"""
 
 
-def instructions(prompt: str, context: str | None) -> str:
-    if not context:
-        return prompt
-    return f"{prompt}\n\n{CONTEXT_HEADER}\n{context}"
+def instructions(prompt: str, context: str | None, connectors: str | None = None) -> str:
+    sections = [prompt]
+    if connectors:
+        sections.append(f"{CONNECTORS_HEADER}\n{connectors}")
+    if context:
+        sections.append(f"{CONTEXT_HEADER}\n{context}")
+    return "\n\n".join(sections)

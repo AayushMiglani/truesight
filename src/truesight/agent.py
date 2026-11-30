@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pydantic_ai
 from pydantic_ai import (
-    AbstractToolset,
     Agent,
     AgentRunResult,
     ModelMessage,
@@ -22,12 +21,12 @@ from pydantic_ai import (
     UsageLimits,
     capture_run_messages,
 )
-from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.deepseek import DeepSeekProvider
 
 from truesight.answer import Answer, answer_error
+from truesight.connectors import Connector, describe
 from truesight.prompts import (
     OUT_OF_STEPS,
     SUBMIT_ALONE,
@@ -37,7 +36,7 @@ from truesight.prompts import (
     instructions,
 )
 from truesight.settings import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT_SECONDS, LLMSettings, load
-from truesight.tools import echo_toolset
+from truesight.tools import Connected, Toolsets, connect, open_connectors, url_toolsets
 
 pydantic_ai.BANNER_ENABLED = False
 
@@ -45,8 +44,6 @@ DEFAULT_MAX_STEPS = 8
 DEFAULT_MODEL_SETTINGS = ModelSettings(
     timeout=DEFAULT_TIMEOUT_SECONDS, max_retries=DEFAULT_MAX_RETRIES
 )
-
-Toolsets = list[AbstractToolset[None]]
 
 
 class MaxStepsExceeded(Exception):
@@ -57,6 +54,7 @@ def investigate(
     alert: str,
     model: Model | None = None,
     mcp_urls: Sequence[str] = (),
+    connectors: Sequence[Connector] = (),
     max_steps: int = DEFAULT_MAX_STEPS,
     context: str | None = None,
     trace: Path | None = None,
@@ -67,6 +65,7 @@ def investigate(
             alert,
             model=model,
             mcp_urls=mcp_urls,
+            connectors=connectors,
             max_steps=max_steps,
             context=context,
             trace=trace,
@@ -80,16 +79,21 @@ async def investigate_async(
     *,
     model: Model | None = None,
     mcp_urls: Sequence[str] = (),
+    connectors: Sequence[Connector] = (),
     max_steps: int = DEFAULT_MAX_STEPS,
     context: str | None = None,
     trace: Path | None = None,
     prompt: str | None = None,
 ) -> Answer:
+    if mcp_urls and connectors:
+        raise ValueError("pass mcp_urls or connectors, not both")
     model = model or model_from_env()
     settings = _model_settings(model)
-    text = instructions(prompt or SYSTEM_PROMPT, context)
-    agent = _agent(model, settings, _toolsets(mcp_urls), text, max_steps, final=False)
-    async with agent:
+    connected = [connect(c) for c in connectors]
+    toolsets = [c.toolset for c in connected] if connected else url_toolsets(mcp_urls)
+    text = instructions(prompt or SYSTEM_PROMPT, context, _connectors_text(connected))
+    agent = _agent(model, settings, toolsets, text, max_steps, final=False)
+    async with open_connectors(connected), agent:
         with capture_run_messages() as messages:
             try:
                 result = await agent.run(alert, usage_limits=UsageLimits(request_limit=max_steps))
@@ -148,13 +152,10 @@ def _write_trace(trace: Path | None, messages: Sequence[ModelMessage]) -> None:
         trace.write_bytes(ModelMessagesTypeAdapter.dump_json(list(messages)))
 
 
-def _toolsets(mcp_urls: Sequence[str]) -> Toolsets:
-    if not mcp_urls:
-        return [echo_toolset]
-    servers = [MCPToolset(url, tool_error_behavior="failed") for url in mcp_urls]
-    if len(servers) == 1:
-        return list(servers)
-    return [server.prefixed(f"mcp{i}") for i, server in enumerate(servers, start=1)]
+def _connectors_text(connected: Sequence[Connected]) -> str | None:
+    if not connected:
+        return None
+    return describe(tuple(c.connector for c in connected))
 
 
 def _agent(

@@ -1,0 +1,94 @@
+[[connector]]
+name = "sentry"
+description = "Errors and traces: issues, stack traces, breadcrumbs, tag breakdowns, releases."
+command = "npx"
+args = ["-y", "@sentry/mcp-server@latest", "--skills=inspect,docs"]
+env = { SENTRY_ACCESS_TOKEN = "${SENTRY_ACCESS_TOKEN}" }
+tools = [
+    "get_issue_details",
+    "get_event_stacktrace",
+    "get_issue_breadcrumbs",
+    "get_issue_tag_values",
+    "search_issue_events",
+    "get_trace_details",
+    "find_releases",
+    "get_release_details",
+    "find_related_issues",
+]
+
+[[connector]]
+name = "github"
+description = "Source code and its history: file contents at a commit, commits, diffs, pull requests, releases and tags."
+url = "https://api.githubcopilot.com/mcp/readonly"
+headers = { Authorization = "Bearer ${GITHUB_TOKEN}", X-MCP-Toolsets = "repos,pull_requests" }
+tools = [
+    "get_file_contents",
+    "list_commits",
+    "get_commit",
+    "search_code",
+    "list_pull_requests",
+    "pull_request_read",
+    "list_releases",
+    "list_tags",
+]
+
+[[connector]]
+name = "cloudwatch"
+description = "AWS logs, metrics and alarms: Logs Insights queries, metric data (including SQS queue depth and age), alarm history."
+command = "uvx"
+args = ["awslabs.cloudwatch-mcp-server@latest"]
+env = { AWS_PROFILE = "${AWS_PROFILE}", AWS_REGION = "${AWS_REGION}" }
+tools = [
+    "describe_log_groups",
+    "execute_log_insights_query",
+    "get_logs_insight_query_results",
+    "get_metric_data",
+    "get_metric_metadata",
+    "get_active_alarms",
+    "get_alarm_history",
+]
+
+[[connector]]
+name = "kube"
+description = "Kubernetes cluster state: pods, their logs (including previous containers), events, deployments and config maps."
+command = "npx"
+args = ["-y", "kubernetes-mcp-server@latest", "--read-only"]
+env = { KUBECONFIG = "${KUBECONFIG}" }
+tools = [
+    "pods_list_in_namespace",
+    "pods_get",
+    "pods_log",
+    "pods_top",
+    "events_list",
+    "resources_get",
+    "resources_list",
+]
+
+[[connector]]
+name = "grafana"
+description = "Prometheus metrics and Loki logs through Grafana, deploy annotations and alert rules."
+command = "mcp-grafana"
+args = ["--disable-write"]
+env = { GRAFANA_URL = "${GRAFANA_URL}", GRAFANA_SERVICE_ACCOUNT_TOKEN = "${GRAFANA_SERVICE_ACCOUNT_TOKEN}" }
+tools = [
+    "list_datasources",
+    "query_prometheus",
+    "list_prometheus_metric_names",
+    "query_loki_logs",
+    "list_loki_label_names",
+    "get_annotations",
+    "list_alert_rules",
+]
+
+[[connector]]
+name = "datadog"
+description = "Datadog logs, metrics, monitors, events and APM spans."
+url = "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp?toolsets=core"
+headers = { DD_API_KEY = "${DD_API_KEY}", DD_APPLICATION_KEY = "${DD_APPLICATION_KEY}" }
+tools = [
+    "search_datadog_logs",
+    "get_datadog_metric",
+    "search_datadog_monitors",
+    "search_datadog_events",
+    "search_datadog_spans",
+]

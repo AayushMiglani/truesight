@@ -40,6 +40,39 @@ order given. Without `--mcp-url`, truesight keeps its built-in echo tool.
 uv run --env-file .env python -m truesight --mcp-url http://127.0.0.1:8000/mcp "disk full on db-1"
 ```
 
+### Connectors
+
+For production, describe each system truesight reads from in a connectors file and pass it
+with `--connectors` (instead of `--mcp-url`). Copy `connectors.example.toml` to
+`connectors.toml` (gitignored) and keep only the systems that hold your data: if logs and
+metrics live in CloudWatch, drop Datadog, and drop Grafana unless it fronts Prometheus or Loki.
+
+```bash
+uv run --env-file .env python -m truesight --connectors connectors.toml "disk full on db-1"
+```
+
+Each `[[connector]]` has:
+
+- `name`: lowercase letters and digits; the agent sees its tools as `<name>_<tool>`
+- `description`: one line telling the model what the system knows; it goes into the prompt
+- `command` and `args` (a stdio server, with `env`) or `url` (Streamable HTTP, with `headers`)
+- `tools`: the server tools the agent may call; every other tool is hidden
+
+`${VAR}` in `env` and `headers` is read from the environment at startup, so secrets stay out of
+the file; an unset variable exits with code 2. A server that cannot start exits with code 1 and
+names the connector. Allowed tools the server does not offer are logged as a warning (tool names
+change between server versions); if a server offers none of them, the run fails.
+
+The `tools` list is one of three read-only layers. Also start each server in its read-only mode
+(`--skills=inspect,docs` for Sentry, the `/readonly` GitHub endpoint, `--read-only` for
+Kubernetes, `--disable-write` for Grafana) and give it a read-only credential (Sentry token
+scopes `org:read project:read event:read`, a GitHub token with read access to contents and pull
+requests, a read-only IAM role, Kubernetes RBAC without access to Secrets, a Grafana Viewer
+service account). Child processes get a minimal environment (`PATH`, `HOME`, …) plus their `env`,
+so pass cloud credentials such as `AWS_PROFILE` there. The generic AWS API server is left out:
+its one tool runs any AWS CLI command, so if you need it (for example to read SQS dead-letter
+queues), limit it with an IAM policy such as `sqs:Get*` and `sqs:List*`.
+
 `--context-file` reads a UTF-8 text file and appends it to the system prompt, with or without `--mcp-url`. Use it for a list of service names or a short runbook.
 
 ```bash

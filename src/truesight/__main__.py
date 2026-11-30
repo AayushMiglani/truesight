@@ -8,12 +8,17 @@ from urllib.parse import urlparse
 from pydantic_ai import AgentRunError
 
 from truesight.agent import MaxStepsExceeded, investigate
+from truesight.connectors import load_connectors
 from truesight.settings import ConfigError
 from truesight.telemetry import configure_sentry
+from truesight.tools import ConnectorError
 
 MAX_ALERT_CHARS = 4_000
 MAX_CONTEXT_CHARS = 100_000
-USAGE = "python -m truesight [--mcp-url URL]... [--context-file PATH] [--trace PATH] ALERT"
+USAGE = (
+    "python -m truesight [--connectors PATH | --mcp-url URL...] [--context-file PATH] "
+    "[--trace PATH] ALERT"
+)
 
 
 class Exit(IntEnum):
@@ -37,10 +42,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _check_alert(alert)
         context = _read_context(args.context_file)
+        connectors = load_connectors(args.connectors) if args.connectors else ()
         configure_sentry()
-        answer = investigate(alert, mcp_urls=args.mcp_url, context=context, trace=args.trace)
+        answer = investigate(
+            alert,
+            mcp_urls=args.mcp_url,
+            connectors=connectors,
+            context=context,
+            trace=args.trace,
+        )
     except (InputError, ConfigError) as exc:
         return _fail(Exit.USAGE, str(exc))
+    except ConnectorError as exc:
+        return _fail(Exit.FAILED, str(exc))
     except (AgentRunError, MaxStepsExceeded) as exc:
         return _fail(Exit.FAILED, f"investigation failed: {exc}")
     print(json.dumps(answer.model_dump(), indent=2))
@@ -49,7 +63,9 @@ def main(argv: list[str] | None = None) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m truesight", usage=USAGE)
-    parser.add_argument("--mcp-url", metavar="URL", action="append", default=[], type=_mcp_url)
+    servers = parser.add_mutually_exclusive_group()
+    servers.add_argument("--connectors", metavar="PATH", type=Path)
+    servers.add_argument("--mcp-url", metavar="URL", action="append", default=[], type=_mcp_url)
     parser.add_argument("--context-file", metavar="PATH", type=Path)
     parser.add_argument("--trace", metavar="PATH", type=Path)
     parser.add_argument("alert", nargs="*")
