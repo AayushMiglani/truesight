@@ -3,7 +3,7 @@ name = "sentry"
 description = "Errors and traces: issues, stack traces, breadcrumbs, tag breakdowns, releases."
 command = "npx"
 args = ["-y", "@sentry/mcp-server@latest", "--skills=inspect,docs"]
-env = { SENTRY_ACCESS_TOKEN = "${SENTRY_ACCESS_TOKEN}" }
+env = { SENTRY_AUTH_TOKEN = "${SENTRY_AUTH_TOKEN}" }
 tools = [
     "get_issue_details",
     "get_event_stacktrace",
@@ -52,9 +52,10 @@ tools = [
 name = "kube"
 description = "Kubernetes cluster state: pods, their logs (including previous containers), events, deployments and config maps."
 command = "npx"
-args = ["-y", "kubernetes-mcp-server@latest", "--read-only"]
+args = ["-y", "kubernetes-mcp-server@0.1.3", "--config", "kube-mcp.toml"]
 env = { KUBECONFIG = "${KUBECONFIG}" }
 tools = [
+    "namespaces_list",
     "pods_list_in_namespace",
     "pods_get",
     "pods_log",

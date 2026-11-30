@@ -76,9 +76,10 @@ uv run --env-file .env python -m truesight --connectors connectors.toml --sentry
 ```
 
 The `tools` list is one of three read-only layers. Also start each server in its read-only mode
-(`--skills=inspect,docs` for Sentry, the `/readonly` GitHub endpoint, `--read-only` for
-Kubernetes, `--disable-write` for Grafana) and give it a read-only credential (Sentry token
-scopes `org:read project:read event:read`, a GitHub token with read access to contents and pull
+(`--skills=inspect,docs` for Sentry, the `/readonly` GitHub endpoint, `read_only = true` in the
+Kubernetes server's config file (copy `kube-mcp.example.toml` to `kube-mcp.toml`; it also denies
+Secrets), `--disable-write` for Grafana) and give it a read-only credential (a Sentry token in
+`SENTRY_AUTH_TOKEN` with scopes `org:read project:read event:read`, a GitHub token with read access to contents and pull
 requests, a read-only IAM role, Kubernetes RBAC without access to Secrets, a Grafana Viewer
 service account). Child processes get a minimal environment (`PATH`, `HOME`, …) plus their `env`,
 so pass cloud credentials such as `AWS_PROFILE` there. The generic AWS API server is left out:

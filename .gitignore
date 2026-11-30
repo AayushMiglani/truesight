@@ -8,3 +8,4 @@ bench/
 .env
 runs/
 connectors.toml
+kube-mcp.toml
