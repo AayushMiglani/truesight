@@ -9,3 +9,4 @@ bench/
 runs/
 connectors.toml
 kube-mcp.toml
+dbhub.toml

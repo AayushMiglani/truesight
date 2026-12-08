@@ -93,3 +93,15 @@ tools = [
     "search_datadog_events",
     "search_datadog_spans",
 ]
+
+[[connector]]
+name = "db"
+description = "The application database (read-only SQL): row state, schema, recent migrations, locks and active queries, query plans."
+command = "npx"
+args = ["-y", "@bytebase/dbhub@2.1.0", "--transport", "stdio", "--config", "dbhub.toml"]
+env = { DBHUB_DSN = "${DBHUB_DSN}" }
+tools = [
+    "execute_sql",
+    "search_objects",
+    "explain_sql",
+]

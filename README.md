@@ -83,10 +83,12 @@ uv run --env-file .env python -m truesight --connectors connectors.toml --sentry
 The `tools` list is one of three read-only layers. Also start each server in its read-only mode
 (`--skills=inspect,docs` for Sentry, the `/readonly` GitHub endpoint, `read_only = true` in the
 Kubernetes server's config file (copy `kube-mcp.example.toml` to `kube-mcp.toml`; it also denies
-Secrets), `--disable-write` for Grafana) and give it a read-only credential (a Sentry token in
+Secrets), `--disable-write` for Grafana, `readonly = true` on `execute_sql` in DBHub's config file
+(copy `dbhub.example.toml` to `dbhub.toml`; it also caps results at 200 rows and queries at 30
+seconds)) and give it a read-only credential (a Sentry token in
 `SENTRY_AUTH_TOKEN` with scopes `org:read project:read event:read`, a GitHub token with read access to contents and pull
 requests, a read-only IAM role, Kubernetes RBAC without access to Secrets, a Grafana Viewer
-service account). Child processes get a minimal environment (`PATH`, `HOME`, …) plus their `env`,
+service account, a database user with `SELECT` only, in the `DBHUB_DSN` connection string). Child processes get a minimal environment (`PATH`, `HOME`, …) plus their `env`,
 so pass cloud credentials such as `AWS_PROFILE` there. The generic AWS API server is left out:
 its one tool runs any AWS CLI command, so if you need it (for example to read SQS dead-letter
 queues), limit it with an IAM policy such as `sqs:Get*` and `sqs:List*`.
