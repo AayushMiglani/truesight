@@ -1,4 +1,9 @@
-# truesight
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="truesight" width="420">
+  </picture>
+</h1>
 
 truesight will investigate an incident: read logs, deploys, and metrics,
 name the likely root cause, and explain it. This repository holds the agent.
