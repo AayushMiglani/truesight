@@ -3,7 +3,7 @@
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org);
 the answer's JSON fields and the exit codes change only in a new major version.
 
-## 0.2.0 - unreleased
+## 0.2.0 - 2026-12-09
 
 ### Added
 
