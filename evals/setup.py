@@ -12,8 +12,8 @@ from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from evals.benchmark import Benchmark
-from truesight.agent import model_from_env
-from truesight.settings import LLMSettings, load
+from truesight.model import model_from_env
+from truesight.settings import ConfigError, LLMSettings, load
 
 REPO = Path(__file__).resolve().parents[1]
 BUILT_IN = "evals.benchmarks"
@@ -48,6 +48,10 @@ def model_factory(api: ModelApi) -> Callable[[], Model]:
 
 def _responses_model() -> Model:
     settings = load(LLMSettings)
+    if settings.api_key is None or settings.base_url is None:
+        raise ConfigError(
+            "--model-api responses needs TRUESIGHT_LLM_BASE_URL and TRUESIGHT_LLM_API_KEY"
+        )
     provider = OpenAIProvider(
         api_key=settings.api_key.get_secret_value(), base_url=str(settings.base_url).rstrip("/")
     )

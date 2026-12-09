@@ -17,6 +17,11 @@ PREFETCH_TAGS = ("release", "environment")
 SHORT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,98}-[A-Za-z0-9]{1,20}$|^\d{1,20}$")
 ORG_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 PREFETCH_ID = "prefetch"
+MAX_ALERT_CHARS = 4_000
+
+
+class InputError(Exception):
+    pass
 
 
 class SentryIssue(BaseModel):
@@ -54,6 +59,23 @@ def parse_sentry_issue(ref: str, organization: str | None = None) -> SentryIssue
     if not SHORT_ID.match(ref):
         raise ConfigError(f"not a Sentry issue short ID, numeric ID or URL: {ref!r}")
     return SentryIssue(issue_id=ref, organization=organization)
+
+
+def build_trigger(
+    alert: str = "", sentry_issue: str | None = None, sentry_org: str | None = None
+) -> str | SentryIssue:
+    alert = alert.strip()
+    if sentry_issue is None:
+        if sentry_org is not None:
+            raise InputError("sentry_org applies only with sentry_issue")
+        if not alert:
+            raise InputError("give an alert or a Sentry issue")
+        if len(alert) > MAX_ALERT_CHARS:
+            raise InputError(f"alert is {len(alert)} characters; the limit is {MAX_ALERT_CHARS}")
+        return alert
+    if alert:
+        raise InputError("give an alert or a Sentry issue, not both")
+    return parse_sentry_issue(sentry_issue, sentry_org)
 
 
 def opening_prompt(issue: SentryIssue) -> str:

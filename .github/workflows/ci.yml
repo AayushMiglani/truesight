@@ -20,3 +20,19 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pyright
       - run: uv run pytest -q
+      - run: uv build
+      - name: Install the wheel and run the CLI
+        run: |
+          uv venv /tmp/wheel-env
+          uv pip install --python /tmp/wheel-env/bin/python dist/*.whl
+          /tmp/wheel-env/bin/truesight --version
+          cd "$(mktemp -d)" && /tmp/wheel-env/bin/truesight init --preset kube --preset db
+          test -f "$(/tmp/wheel-env/bin/python -c 'from truesight.presets import preset_dir; print(preset_dir())')/kube-mcp.toml"
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker build -t truesight:ci .
+      - run: docker run --rm truesight:ci --version
+      - run: docker run --rm --entrypoint sh truesight:ci -c "node --version && npx --version && uvx --version"

@@ -6,8 +6,9 @@ from pydantic_ai.providers.deepseek import DeepSeekProvider
 from scripted import ARGS, Scripted, call, submit
 
 from truesight.__main__ import main
-from truesight.agent import SYSTEM_PROMPT, MaxStepsExceeded, investigate, model_from_env
+from truesight.agent import SYSTEM_PROMPT, MaxStepsExceeded, investigate
 from truesight.answer import Answer
+from truesight.model import model_from_env
 
 ANSWER = Answer.model_validate(ARGS)
 ECHO = call("echo", {"text": "95%"}, "echo-1")
@@ -123,6 +124,7 @@ def test_main_context_file_reaches_the_instructions(monkeypatch, tmp_path, capsy
     path.write_text("services: checkout, payments\n", encoding="utf-8")
     model = Scripted([ECHO, submit()])
     monkeypatch.setattr("truesight.agent.model_from_env", lambda: model)
+    monkeypatch.setattr("truesight.__main__.load_config", lambda _path: ())
     main(["truesight", "--context-file", str(path), "disk", "full"])
     assert model.calls[0][1].instructions.endswith(
         "Additional context from the operator:\nservices: checkout, payments"
@@ -132,6 +134,7 @@ def test_main_context_file_reaches_the_instructions(monkeypatch, tmp_path, capsy
 
 def test_main_prints_the_investigation(monkeypatch, capsys):
     monkeypatch.setattr("truesight.__main__.investigate", lambda alert, **_: ANSWER)
+    monkeypatch.setattr("truesight.__main__.load_config", lambda _path: ())
     main(["truesight", "disk", "full"])
     printed = json.loads(capsys.readouterr().out)
     assert printed["location"] == {"kind": "resource", "address": "/var/log on db-1"}
@@ -153,6 +156,7 @@ def test_main_passes_every_mcp_url(monkeypatch, capsys):
 
 def test_env_model_is_deepseek_and_sends_reasoning_back(monkeypatch):
     monkeypatch.setenv("TRUESIGHT_LLM_API_KEY", "k")
+    monkeypatch.setenv("TRUESIGHT_LLM_MODEL", "deepseek:deepseek-chat")
     model = model_from_env()
     assert isinstance(model._provider, DeepSeekProvider)
     assert model.profile.get("openai_chat_thinking_field") == "reasoning_content"

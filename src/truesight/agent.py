@@ -22,11 +22,10 @@ from pydantic_ai import (
     capture_run_messages,
 )
 from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.deepseek import DeepSeekProvider
 
 from truesight.answer import Answer, answer_error
 from truesight.connectors import Connector, describe
+from truesight.model import default_model_settings, model_from_env, model_from_name
 from truesight.prompts import (
     OUT_OF_STEPS,
     SUBMIT_ALONE,
@@ -35,7 +34,6 @@ from truesight.prompts import (
     SYSTEM_PROMPT,
     instructions,
 )
-from truesight.settings import DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT_SECONDS, LLMSettings, load
 from truesight.tools import Connected, Toolsets, connect, open_connectors, url_toolsets
 from truesight.trigger import SentryIssue, prefetch, sentry_connector
 
@@ -44,9 +42,6 @@ pydantic_ai.BANNER_ENABLED = False
 DEFAULT_MAX_STEPS = 20
 TOOL_CALLS_PER_STEP = 4
 MAX_TOTAL_TOKENS = 2_000_000
-DEFAULT_MODEL_SETTINGS = ModelSettings(
-    timeout=DEFAULT_TIMEOUT_SECONDS, max_retries=DEFAULT_MAX_RETRIES
-)
 
 
 class MaxStepsExceeded(Exception):
@@ -58,7 +53,7 @@ Trigger = str | SentryIssue
 
 def investigate(
     alert: Trigger,
-    model: Model | None = None,
+    model: Model | str | None = None,
     mcp_urls: Sequence[str] = (),
     connectors: Sequence[Connector] = (),
     max_steps: int = DEFAULT_MAX_STEPS,
@@ -83,7 +78,7 @@ def investigate(
 async def investigate_async(
     alert: Trigger,
     *,
-    model: Model | None = None,
+    model: Model | str | None = None,
     mcp_urls: Sequence[str] = (),
     connectors: Sequence[Connector] = (),
     max_steps: int = DEFAULT_MAX_STEPS,
@@ -93,7 +88,7 @@ async def investigate_async(
 ) -> Answer:
     if mcp_urls and connectors:
         raise ValueError("pass mcp_urls or connectors, not both")
-    model = model or model_from_env()
+    model = _resolve_model(model)
     settings = _model_settings(model)
     connected = [connect(c) for c in connectors]
     sentry = sentry_connector(connected) if isinstance(alert, SentryIssue) else None
@@ -126,21 +121,16 @@ def _usage_limits(max_steps: int) -> UsageLimits:
     )
 
 
-def model_from_env(settings: LLMSettings | None = None) -> Model:
-    settings = settings or load(LLMSettings)
-    provider = DeepSeekProvider(
-        api_key=settings.api_key.get_secret_value(),
-        base_url=str(settings.base_url).rstrip("/"),
-    )
-    return OpenAIChatModel(
-        settings.model,
-        provider=provider,
-        settings=ModelSettings(timeout=settings.timeout_seconds, max_retries=settings.max_retries),
-    )
+def _resolve_model(model: Model | str | None) -> Model:
+    if model is None:
+        return model_from_env()
+    if isinstance(model, str):
+        return model_from_name(model)
+    return model
 
 
 def _model_settings(model: Model) -> ModelSettings:
-    return model.settings or DEFAULT_MODEL_SETTINGS
+    return model.settings or default_model_settings()
 
 
 async def _final_turn(
