@@ -7,6 +7,8 @@ __pycache__/
 bench/
 .env
 runs/
-connectors.toml
-kube-mcp.toml
-dbhub.toml
+/connectors.toml
+/kube-mcp.toml
+/dbhub.toml
+/truesight.toml
+dist/

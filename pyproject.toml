@@ -1,13 +1,47 @@
 [project]
-name = "truesight"
-version = "0.1.0"
-description = "Agent that investigates an incident and explains the likely root cause."
+name = "truesight-agent"
+version = "0.2.0"
+description = "Agent that investigates a production incident and pinpoints the root cause."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Minimap Labs" }]
 requires-python = ">=3.12"
+keywords = ["incident", "root-cause", "sre", "observability", "mcp", "agent", "llm"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Monitoring",
+    "Topic :: Software Development :: Debuggers",
+]
 dependencies = [
-    "pydantic-ai-slim[mcp,openai]==2.75.0",
+    "pydantic-ai-slim[mcp,openai,anthropic,google]==2.75.0",
     "pydantic-settings>=2.16.3",
+    "python-dotenv>=1.0",
+    "mcp>=2.3.0",
     "sentry-sdk>=3.0.1",
 ]
+
+[project.optional-dependencies]
+bedrock = ["pydantic-ai-slim[bedrock]==2.75.0"]
+groq = ["pydantic-ai-slim[groq]==2.75.0"]
+mistral = ["pydantic-ai-slim[mistral]==2.75.0"]
+cohere = ["pydantic-ai-slim[cohere]==2.75.0"]
+
+[project.scripts]
+truesight = "truesight.__main__:entrypoint"
+
+[project.urls]
+Homepage = "https://github.com/minimap-labs/truesight"
+Repository = "https://github.com/minimap-labs/truesight"
+Issues = "https://github.com/minimap-labs/truesight/issues"
+Changelog = "https://github.com/minimap-labs/truesight/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
@@ -19,6 +53,12 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/truesight"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/truesight", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.ruff]
 line-length = 100

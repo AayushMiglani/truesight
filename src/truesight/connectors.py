@@ -3,14 +3,15 @@ import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, model_validator
 
+from truesight.presets import apply_preset
 from truesight.settings import ConfigError
 
 NAME_PATTERN = r"^[a-z][a-z0-9]*$"
-SECRET_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+SECRET_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 
 class Connector(BaseModel):
@@ -51,22 +52,25 @@ class ConnectorsFile(BaseModel):
 
 
 def load_connectors(path: Path, environ: Mapping[str, str] | None = None) -> tuple[Connector, ...]:
+    source = os.environ if environ is None else environ
+    return tuple(resolve_secrets(c, source) for c in read_connectors(path))
+
+
+def read_connectors(path: Path) -> tuple[Connector, ...]:
+    raw = _read_toml(path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise ConfigError(f"cannot read connectors file {path}: {exc}") from exc
-    try:
-        parsed = ConnectorsFile.model_validate(raw)
+        parsed = ConnectorsFile.model_validate(_with_presets(raw))
     except ValidationError as exc:
         problems = "; ".join(
             f"{'.'.join(str(p) for p in error['loc'])}: {error['msg']}" for error in exc.errors()
         )
-        raise ConfigError(f"invalid connectors file {path}: {problems}") from exc
-    source = os.environ if environ is None else environ
-    return tuple(_resolve_secrets(c, source) for c in parsed.connector)
+        raise ConfigError(f"invalid config file {path}: {problems}") from exc
+    except ConfigError as exc:
+        raise ConfigError(f"invalid config file {path}: {exc}") from exc
+    return parsed.connector
 
 
-def _resolve_secrets(connector: Connector, environ: Mapping[str, str]) -> Connector:
+def resolve_secrets(connector: Connector, environ: Mapping[str, str]) -> Connector:
     return connector.model_copy(
         update={
             "env": _expand(connector.name, "env", connector.env, environ),
@@ -75,22 +79,55 @@ def _resolve_secrets(connector: Connector, environ: Mapping[str, str]) -> Connec
     )
 
 
-def _expand(
-    name: str, field: str, values: Mapping[str, str], environ: Mapping[str, str]
-) -> dict[str, str]:
-    return {key: _expand_value(name, field, key, value, environ) for key, value in values.items()}
-
-
-def _expand_value(name: str, field: str, key: str, value: str, environ: Mapping[str, str]) -> str:
-    missing = [ref for ref in SECRET_REF.findall(value) if not environ.get(ref)]
-    if missing:
-        raise ConfigError(
-            f"connector {name}: {field}.{key} needs environment variable "
-            f"{', '.join(sorted(set(missing)))}, which is not set"
-        )
-    return SECRET_REF.sub(lambda m: environ[m.group(1)], value)
+def required_variables(connector: Connector) -> tuple[str, ...]:
+    values = [*connector.env.values(), *connector.headers.values()]
+    names = {
+        match.group(1)
+        for value in values
+        for match in SECRET_REF.finditer(value)
+        if match.group(2) is None
+    }
+    return tuple(sorted(names))
 
 
 def describe(connectors: tuple[Connector, ...]) -> str:
     lines = [f"- {c.name}: {c.description}" for c in connectors]
     return "\n".join(lines)
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"cannot read config file {path}: {exc}") from exc
+
+
+def _with_presets(raw: Mapping[str, Any]) -> dict[str, Any]:
+    entries = raw.get("connector")
+    if not isinstance(entries, list):
+        return dict(raw)
+    expanded = [apply_preset(e) if isinstance(e, Mapping) else e for e in entries]
+    return {**raw, "connector": expanded}
+
+
+def _expand(
+    name: str, field: str, values: Mapping[str, str], environ: Mapping[str, str]
+) -> dict[str, str]:
+    expanded = {
+        key: _expand_value(name, field, key, value, environ) for key, value in values.items()
+    }
+    return {key: value for key, value in expanded.items() if value}
+
+
+def _expand_value(name: str, field: str, key: str, value: str, environ: Mapping[str, str]) -> str:
+    missing = {
+        match.group(1)
+        for match in SECRET_REF.finditer(value)
+        if match.group(2) is None and not environ.get(match.group(1))
+    }
+    if missing:
+        raise ConfigError(
+            f"connector {name}: {field}.{key} needs environment variable "
+            f"{', '.join(sorted(missing))}, which is not set"
+        )
+    return SECRET_REF.sub(lambda m: environ.get(m.group(1)) or m.group(2) or "", value)

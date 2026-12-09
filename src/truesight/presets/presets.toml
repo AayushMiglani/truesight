@@ -1,9 +1,12 @@
-[[connector]]
-name = "sentry"
+# Built-in connectors. Each one starts its server in read-only mode and allows only read tools.
+# Use one with `preset = "<name>"` in truesight.toml; any field set next to it overrides the preset.
+# {preset_dir} is replaced with this directory.
+
+[sentry]
 description = "Errors and traces: issues, stack traces, breadcrumbs, tag breakdowns, releases."
 command = "npx"
 args = ["-y", "@sentry/mcp-server@latest", "--skills=inspect,docs"]
-env = { SENTRY_AUTH_TOKEN = "${SENTRY_AUTH_TOKEN}" }
+env = { SENTRY_AUTH_TOKEN = "${SENTRY_AUTH_TOKEN}", SENTRY_HOST = "${SENTRY_HOST:-}" }
 tools = [
     "get_issue_details",
     "get_event_stacktrace",
@@ -16,8 +19,7 @@ tools = [
     "find_related_issues",
 ]
 
-[[connector]]
-name = "github"
+[github]
 description = "Source code and its history: file contents at a commit, commits, diffs, pull requests, releases and tags."
 url = "https://api.githubcopilot.com/mcp/readonly"
 headers = { Authorization = "Bearer ${GITHUB_TOKEN}", X-MCP-Toolsets = "repos,pull_requests" }
@@ -32,12 +34,11 @@ tools = [
     "list_tags",
 ]
 
-[[connector]]
-name = "cloudwatch"
+[cloudwatch]
 description = "AWS logs, metrics and alarms: Logs Insights queries, metric data (including SQS queue depth and age), alarm history."
 command = "uvx"
 args = ["awslabs.cloudwatch-mcp-server@latest"]
-env = { AWS_PROFILE = "${AWS_PROFILE}", AWS_REGION = "${AWS_REGION}" }
+env = { AWS_PROFILE = "${AWS_PROFILE:-}", AWS_REGION = "${AWS_REGION:-}" }
 tools = [
     "describe_log_groups",
     "execute_log_insights_query",
@@ -48,12 +49,11 @@ tools = [
     "get_alarm_history",
 ]
 
-[[connector]]
-name = "kube"
+[kube]
 description = "Kubernetes cluster state: pods, their logs (including previous containers), events, deployments and config maps."
 command = "npx"
-args = ["-y", "kubernetes-mcp-server@0.1.3", "--config", "kube-mcp.toml"]
-env = { KUBECONFIG = "${KUBECONFIG}" }
+args = ["-y", "kubernetes-mcp-server@0.1.3", "--config", "{preset_dir}/kube-mcp.toml"]
+env = { KUBECONFIG = "${KUBECONFIG:-}" }
 tools = [
     "namespaces_list",
     "pods_list_in_namespace",
@@ -65,8 +65,7 @@ tools = [
     "resources_list",
 ]
 
-[[connector]]
-name = "grafana"
+[grafana]
 description = "Prometheus metrics and Loki logs through Grafana, deploy annotations and alert rules."
 command = "mcp-grafana"
 args = ["--disable-write"]
@@ -81,8 +80,7 @@ tools = [
     "list_alert_rules",
 ]
 
-[[connector]]
-name = "datadog"
+[datadog]
 description = "Datadog logs, metrics, monitors, events and APM spans."
 url = "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp?toolsets=core"
 headers = { DD_API_KEY = "${DD_API_KEY}", DD_APPLICATION_KEY = "${DD_APPLICATION_KEY}" }
@@ -94,11 +92,10 @@ tools = [
     "search_datadog_spans",
 ]
 
-[[connector]]
-name = "db"
+[db]
 description = "The application database (read-only SQL): row state, schema, recent migrations, locks and active queries, query plans."
 command = "npx"
-args = ["-y", "@bytebase/dbhub@2.1.0", "--transport", "stdio", "--config", "dbhub.toml"]
+args = ["-y", "@bytebase/dbhub@2.1.0", "--transport", "stdio", "--config", "{preset_dir}/dbhub.toml"]
 env = { DBHUB_DSN = "${DBHUB_DSN}" }
 tools = [
     "execute_sql",
